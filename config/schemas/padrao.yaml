@@ -1,0 +1,65 @@
+# ATENÇÃO: COLUNAS PROVISÓRIAS.
+# Esta lista veio dos sinônimos da versão antiga e será trocada pelas colunas reais.
+# Para mudar, edite só este arquivo; nenhum código Python precisa ser alterado.
+# Depois confira com:  hub-dados validar-esquema padrao
+versao: 1
+nome: padrao
+descricao: Esquema provisório, até a definição das colunas reais.
+
+colunas_extras: manter         # manter | descartar | erro
+coluna_origem: Arquivo_Origem  # null para não gravar de qual arquivo veio cada linha
+
+linhas:
+  ocultas: descartar           # linhas escondidas por filtro no Excel
+  totais: manter               # linhas "Total", "Subtotal"...
+
+correcoes:
+  remover_vazias: false
+  remover_duplicadas: false
+  preencher_vazios: null       # ex.: "N/D" (nunca preenche números, datas e booleanos)
+
+# A ordem aqui é a ordem das colunas no resultado.
+# tipo: texto | inteiro | decimal | data | data_hora | booleano
+# Maiúsculas, acentos, espaços e pontuação são ignorados ao comparar nomes.
+colunas:
+  - nome: Código
+    sinonimos: [id, cod, identificador, matricula, numero, num, ref, referencia, chave]
+  - nome: Nome
+    sinonimos: [cliente, razao social, nome completo, colaborador, funcionario, paciente, usuario, pessoa, comprador, titular]
+  - nome: Descrição
+    sinonimos: [produto, item, servico, mercadoria, detalhe, especificacao, titulo, material]
+  - nome: Quantidade
+    tipo: decimal
+    sinonimos: [qtd, quant, qnt, qtde, volume, unidades, pecas]
+  - nome: Preço Unitário
+    tipo: decimal
+    sinonimos: [preco, unitario, valor unitario, vlr unitario, custo]
+  - nome: Valor Total
+    tipo: decimal
+    sinonimos: [valor, total, vlr, vlr total, montante, quantia]
+  - nome: Data
+    tipo: data
+    sinonimos: [emissao, data emissao, data venda, data cadastro, dt, dt emissao, periodo]
+  - nome: Cidade
+    sinonimos: [municipio, localidade]
+  - nome: Estado
+    sinonimos: [uf, provincia]
+  - nome: Telefone
+    sinonimos: [fone, celular, tel, whatsapp, zap]
+  - nome: E-mail
+    sinonimos: [correio eletronico, mail]
+  - nome: Status
+    sinonimos: [situacao, estado atual, fase, etapa, condicao]
+
+# Exceções por arquivo; vale a primeira que combinar. Exemplo:
+#
+# fontes:
+#   - arquivo: "crm_*.xlsx"
+#     aba: Clientes               # padrão: a aba com mais dados
+#     linha_cabecalho: 3          # padrão: detectada automaticamente
+#     renomear: { contato: Telefone }
+#     ignorar: [Observação interna]
+#     casamento: nome             # ou "posicao" (1ª coluna do arquivo = 1ª do esquema)
+#     separador_decimal: virgula  # auto | virgula | ponto
+#     ordem_data: dia_mes         # ou "mes_dia"
+fontes: []
