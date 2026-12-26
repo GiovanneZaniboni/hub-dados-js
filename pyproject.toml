@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hub-dados"
+version = "2.0.0"
+description = "Unifica planilhas (Excel/CSV) com colunas padronizadas por um esquema YAML."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Giovanne Zaniboni" }]
+dependencies = [
+  "pandas>=2.2",
+  "openpyxl>=3.1",          # escrita de .xlsx
+  "python-calamine>=0.4",   # leitura rápida de .xlsx/.xlsm
+  "xlrd>=2.0.1",            # leitura de .xls (Excel 97-2003)
+  "pydantic>=2.7",
+  "PyYAML>=6.0",
+  "ruamel.yaml>=0.18",      # salvar o esquema pela interface sem perder os comentários
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "python-multipart>=0.0.18",
+]
+
+[project.optional-dependencies]
+automation = ["playwright>=1.49"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8", "xlwt>=1.3"]
+
+[project.scripts]
+hub-dados = "hub_dados.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"hub_dados.web" = ["static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra --strict-markers"
+markers = ["e2e: abre um navegador real com Playwright (exige o extra [automation])"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF100"]

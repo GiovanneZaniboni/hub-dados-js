@@ -1,95 +1,199 @@
-# Hub de Dados (versão JavaScript puro)
+# Hub de Dados
 
-Unifica planilhas (`.xlsx`, `.xls`, `.xlsm`, `.csv`, `.tsv`) a partir de um **modelo** de colunas: casa colunas por nome e sinônimos (ou por posição), consolida as linhas, mostra inconsistências e exporta em Excel, CSV, JSON ou SQL (SQLite).
+Unifica planilhas (`.xlsx`, `.xls`, `.xlsm`, `.csv`, `.tsv`, `.txt`) em uma só, com colunas padronizadas por um **esquema YAML**. Exporta em Excel, CSV, JSON ou SQL (SQLite) e grava um relatório do que foi ajustado.
 
-Pensado para uso interno em empresa com dados sensíveis (LGPD):
+> **Colunas provisórias:** a lista em [`config/schemas/padrao.yaml`](config/schemas/padrao.yaml) ainda não é a definitiva. Para trocá-la, edite só esse arquivo.
 
-- **100% local**: roda inteiro no navegador. Nenhum dado é enviado a lugar nenhum (`connect-src 'none'`).
-- **Sem persistência**: tudo fica só em memória; fechar a aba apaga. O botão "Limpar tudo" apaga na hora.
-- **Só HTML, CSS e JavaScript**: sem TypeScript, sem build, sem Python, sem backend.
-- **Zero dependências**: nenhum pacote de terceiros, nem para rodar nem para testar. Não existe `npm install`, `node_modules` nem `package-lock.json` para auditar. Todo o código que roda está nesta pasta e é legível.
+O app antigo, que roda no navegador com dois cliques, continua funcionando em [`legacy/web`](legacy/web/README.md).
 
-Guia para quem vai usar: [docs/GUIA-DE-USO.md](docs/GUIA-DE-USO.md). Modelo de segurança: [SECURITY.md](SECURITY.md). Como distribuir/publicar: [docs/DEPLOY.md](docs/DEPLOY.md).
+## Instalação
 
-## Como usar
+Requer Python 3.11 ou mais novo.
 
-**Dê dois cliques em `index.html`.** Funciona direto no Chrome ou no Edge, sem instalar nada e sem internet.
+```bash
+python -m venv .venv
+```
 
-Para publicar em um servidor interno, copie a pasta (`index.html`, `css/`, `js/`) para o servidor web estático: veja [docs/DEPLOY.md](docs/DEPLOY.md).
+Ative o ambiente (Windows: `.venv\Scripts\activate`; Linux/macOS: `source .venv/bin/activate`) e instale:
 
-Fluxo: (1) escolha o **modelo** (define as colunas de destino); (2) adicione os **arquivos**; (3) confira avisos, ajuste o mapeamento, a estrutura e as correções; (4) exporte.
+```bash
+pip install -e .
+```
 
-## Requisitos
+## Hub no navegador
 
-- **Para usar:** Chrome ou Edge atualizados (usa `DecompressionStream`/`CompressionStream` nativos para ler e gravar `.xlsx`).
-- **Para rodar os testes:** Node.js 22 ou mais novo. Nada mais.
+```bash
+python app.py
+```
 
-## O que é verificado e avisado (nada é descartado em silêncio)
+Abre `http://127.0.0.1:8000`, só neste computador. Use `--porta 8080` se a porta estiver ocupada, `--sem-navegador` para não abrir a janela e Ctrl+C para encerrar.
+
+- **Unificar:** arraste as planilhas, marque uma ou mais abas, confira o esquema e as regras e clique em *Unificar*. A tela mostra o resumo, os alertas, a ligação das colunas e uma prévia, com download em Excel, CSV, SQL e o relatório em JSON.
+- **Sinônimos:** *Usar só agora* vale até trocar de esquema ou recarregar a página; *Salvar no esquema* grava no YAML e preserva os comentários. Uma coluna extra pode ser ligada a uma do esquema direto no mapeamento.
+- **Automações:** executa as automações registradas, com status e log. As planilhas coletadas podem ir direto para a unificação.
+
+Os arquivos enviados ficam em uma pasta temporária, apagada em *Limpar tudo* ou ao encerrar o Hub. Ele atende uma pessoa por vez e não tem login: não o exponha na rede.
+
+## Linha de comando
+
+Coloque as planilhas em `data/entrada/` (o conteúdo dessa pasta e de `data/saida/` nunca vai para o Git).
+
+Veja como cada coluna será tratada, sem gravar nada:
+
+```bash
+hub-dados inspecionar data/entrada
+```
+
+Unifique:
+
+```bash
+hub-dados unificar data/entrada
+```
+
+O resultado vai para `data/saida/dados_unificados.xlsx`, com `dados_unificados.relatorio.json` ao lado.
+
+| Opção de `unificar` | Efeito |
+| --- | --- |
+| `-e vendas` | Usa `config/schemas/vendas.yaml` (também aceita um caminho) |
+| `-s data/saida/r.csv` | Escolhe a saída; a extensão define o formato: `.xlsx`, `.csv`, `.json`, `.sql` |
+| `--sobrescrever` | Substitui a saída, se já existir |
+| `--parcial` | Grava mesmo que algum arquivo seja rejeitado |
+
+Códigos de saída: `0` tudo certo, `1` erro (nada gravado), `2` uso incorreto, `3` gravado sem os arquivos rejeitados.
+
+Em Python:
+
+```python
+from hub_dados import carregar_esquema, unificar
+
+resultado = unificar(["a.xlsx", "b.csv"], carregar_esquema("config/schemas/padrao.yaml"))
+resultado.dados  # DataFrame do pandas, só com textos canônicos
+resultado.relatorio  # avisos, valores não convertidos, arquivos rejeitados
+```
+
+## Esquema de colunas
+
+```yaml
+versao: 1
+nome: vendas
+colunas_extras: manter          # manter | descartar | erro
+colunas:                        # a ordem aqui é a ordem do resultado
+  - nome: Nome
+    obrigatoria: true           # se faltar, o arquivo é rejeitado
+    sinonimos: [cliente, razao social]
+  - nome: Valor Total
+    tipo: decimal               # texto | inteiro | decimal | data | data_hora | booleano
+    sinonimos: [valor, vlr total]
+  - nome: Estado
+    padrao: SP                  # usado quando a célula ou a coluna está vazia
+fontes:                         # exceções por arquivo; vale a primeira que combinar
+  - arquivo: "crm_*.xlsx"
+    aba: Clientes
+    linha_cabecalho: 3
+    renomear: { contato: Nome }
+    ignorar: [Observação interna]
+```
+
+Todas as opções estão comentadas em [`padrao.yaml`](config/schemas/padrao.yaml). Acentos, maiúsculas, espaços e pontuação não importam ao comparar nomes.
+
+**Trocar as colunas ou criar outro esquema:** gere um rascunho a partir dos cabeçalhos de planilhas reais, revise e valide.
+
+```bash
+hub-dados gerar-esquema data/entrada -s config/schemas/vendas.yaml
+```
+
+```bash
+hub-dados validar-esquema vendas
+```
+
+A validação recusa opções desconhecidas, nomes repetidos e um mesmo sinônimo em duas colunas.
+
+## Regras
 
 | Situação | Comportamento |
 | --- | --- |
-| Duas colunas de origem no mesmo destino com valores diferentes | Mantém o primeiro, **conta e lista** os descartados |
-| Coluna sem par no modelo | Preservada como coluna nova |
-| Linha com mais campos que o cabeçalho | Cria colunas extras e avisa |
-| Arquivo ilegível, grande demais ou formato não suportado | Rejeitado com mensagem; não entra vazio na fila |
-| Cabeçalhos vazios/duplicados | `Coluna_N`, `Nome (2)` |
-| Datas do Excel | Convertidas para `AAAA-MM-DD` (e hora, se houver) |
-| Colunas 100% numéricas | Exportadas como número no `.xlsx`; poupadas do "preencher vazios" |
-| Zeros à esquerda (`007`) | Preservados como texto |
-| Linhas ocultas por filtro (`.xlsx`/`.xls`) | Identificadas e **ignoradas por padrão**, com caixa de seleção por arquivo para incluí-las |
-| Linhas de "Total"/"Subtotal" junto dos dados | Identificadas; ficam no resultado, com caixa de seleção por arquivo para excluí-las |
-| Células mescladas na vertical (ex.: uma "Região" que agrupa várias linhas) | O valor é repetido nas linhas de baixo, com aviso. Mesclagens de uma linha só (títulos) são ignoradas |
-| Fórmula sem valor calculado guardado | Fica vazia, com aviso para abrir no Excel e salvar de novo (o Hub não recalcula fórmulas) |
+| Ligação de colunas | `ignorar` > `renomear` > posição (se ligada) > nome > sinônimo > coluna extra |
+| Duas colunas no mesmo destino | Fica o primeiro valor não vazio (`renomear` tem prioridade); os divergentes são contados no relatório |
+| Valor que não converte para o tipo | Mantém o original e entra no relatório |
+| `1.234` em CSV | Milhar ou decimal conforme o resto da coluna; sem pista, fica como está e é relatado. Resolva com `separador_decimal` |
+| Datas com barras | Dia primeiro; mude com `ordem_data: mes_dia` |
+| Data com hora em coluna `data` | Não é cortada: fica como está e é relatada. Use `data_hora` |
+| Linhas ocultas por filtro | Descartadas por padrão (`linhas > ocultas`) |
+| Linhas "Total"/"Subtotal" | Mantidas, com aviso (`linhas > totais`) |
+| Cabeçalho | Excel: linha mais preenchida entre as 25 primeiras. CSV: primeira com conteúdo |
+| Várias abas | Usa a maior e avisa; escolha com `aba` |
+| Mescla vertical | O valor é repetido nas linhas de baixo |
+| Fórmulas | Só o valor salvo é lido; sem valor, a célula fica vazia, com aviso |
+| Coluna do tipo `texto` | Nunca vira número: `007` e CPF ficam intactos |
 
-Formatos aceitos: `.xlsx`, `.xls` (Excel 97-2003), `.xlsm` (só os valores; macros nunca são lidas nem executadas), `.csv`, `.tsv`, `.txt`. O formato real é reconhecido pelo **conteúdo**, não pela extensão: um `.xlsx` renomeado para `.xls` (ou o contrário) funciona, um `.xls` que na verdade é texto delimitado é lido como CSV (com aviso) e um `.xls` que na verdade é página HTML recebe uma mensagem explicando. **`.xlsb` e Excel anterior ao 97 não são suportados** (salve como `.xlsx`). Filtros automáticos, tabelas do Excel, linhas de totais e fórmulas são aceitos: só o **valor** de cada célula é lido.
+No CSV, os números usam ponto decimal. Para abrir no Excel em português, prefira `.xlsx`, que grava números e datas de verdade.
 
-Limites (ajustáveis, no máximo 4x): 50 arquivos, 100 MB por arquivo, 1.048.576 linhas por arquivo (o máximo do Excel), 2 milhões no total, 256 colunas, 32.767 caracteres por célula.
+Limites: 50 arquivos, 100 MB e 1.048.576 linhas por arquivo, 2 milhões de linhas no total, 256 colunas ([`limits.py`](src/hub_dados/limits.py)). Não aceita `.xlsb` nem arquivos com senha.
 
-## Embutir em outra página
-
-```html
-<link rel="stylesheet" href="css/fonts.css" />
-<link rel="stylesheet" href="css/styles.css" />
-<div id="hub"></div>
-<!-- Depois: os scripts de js/ na mesma ordem do index.html, exceto js/main.js,
-     e um arquivo seu com o código abaixo (a CSP não permite script inline). -->
-```
-
-```js
-const hub = Hub.mountHub(document.getElementById('hub'), {
-  limits: { maxFiles: 10 },
-  onChange: (grid) => console.log(grid ? grid.rows.length : null),
-});
-hub.getResult(); // { columns, rows, sourceColumn } | null
-hub.destroy();   // apaga os dados da memória e desmonta
-```
-
-O núcleo (`js/core`, `js/io`, `js/export`, `js/state`) não depende de DOM e pode ser usado sem a interface (`Hub.store.createStore`, `Hub.fileReader.readBytes`, `Hub.merge.mergeTables`, `Hub.textFormats.buildCsv`...). Ao embutir, mantenha a CSP do `index.html` (veja SECURITY.md).
-
-## Estrutura
-
-```
-index.html        página única, com a CSP estrita
-css/              styles.css (tema roxo, claro/escuro automático), fonts.css (fonte embutida), licença da fonte
-js/core           tipos, limites, texto, matcher (sinônimos), merge, pipeline (estrutura, correções, diagnóstico)
-js/io             zip.js (ZIP próprio), xml.js (XML próprio), leitores CSV (RFC 4180), XLSX (zip + XML) e XLS (OLE2 + BIFF8), todos com limites
-js/export         CSV/JSON/SQL e escritor XLSX (sem fórmulas)
-js/state          store em memória, com resultado derivado e memoizado
-js/ui             interface (DOM seguro, sem innerHTML), diálogos e dados de exemplo
-js/main.js        monta o app em #app
-tests             runner e asserções próprios (sem dependências), specs, executores Node e navegador
-```
-
-Os arquivos de `js/` são *scripts clássicos* que compartilham um único objeto global `Hub` (um por módulo: `Hub.merge`, `Hub.zip`...), carregados em ordem pelo `index.html`. Isso é o que permite abrir por duplo clique (módulos ES são bloqueados em `file://`).
-
-## Testes
+## Automações com Playwright
 
 ```bash
-node tests/node/run.js        # lógica, exportação, SQLite real, política de segurança (sem DOM)
-node tests/run-browser.js     # tudo, incluindo XLSX e interface, em Chrome/Edge real (headless)
-npm test                      # os dois (os scripts só chamam node, não instalam nada)
+pip install -e ".[automation]"
 ```
 
-Os testes de segurança falham se alguém introduzir `innerHTML`, `fetch`, `eval`, storage, workers, `unsafe-inline` na CSP, `require`/`import`, dependências etc. Se o navegador não for achado automaticamente: `set CHROME_PATH=C:\caminho\chrome.exe` (Windows).
+```bash
+playwright install chromium
+```
 
-Também dá para abrir `tests/browser/index.html` direto no navegador e ver o resultado na tela.
+Exemplo completo (envia uma planilha a um site, baixa o resultado e o unifica). Usa o app de `legacy/web` como site, então dispensa internet e senha:
+
+```bash
+python -m automations.exemplo_fluxo
+```
+
+Para automatizar outro site, crie um arquivo em `automations/` com uma classe para ele. [`hub_web.py`](automations/hub_web.py) é o modelo:
+
+```python
+import os
+
+from .base import Automacao
+
+
+class Portal(Automacao):
+    def entrar(self) -> None:
+        self.page.goto("https://portal.exemplo.com")
+        self.page.get_by_label("Usuário").fill(os.environ["PORTAL_USUARIO"])
+        self.page.get_by_label("Senha").fill(os.environ["PORTAL_SENHA"])
+        self.page.get_by_role("button", name="Entrar").click()
+
+    def baixar_relatorio(self, destino):
+        return self.baixar(self.page.get_by_role("button", name="Exportar").click, destino)
+```
+
+Senhas ficam em variáveis de ambiente, nunca no código. `HUB_NAVEGADOR_VISIVEL=1` mostra a janela e `HUB_NAVEGADOR=<caminho>` usa um Chrome ou Edge já instalado.
+
+**Para a automação aparecer no Hub:** dê a ela uma função `main()`, grave as planilhas na pasta da variável `HUB_PASTA_SAIDA` e registre-a em [`registro.py`](automations/registro.py). O modelo é [`coleta_exemplo.py`](automations/coleta_exemplo.py); o que ela escrever com `print` vira o log.
+
+## Desenvolvimento
+
+```bash
+pip install -e ".[dev,automation]"
+```
+
+```bash
+pytest
+```
+
+`pytest -m "not e2e"` pula os testes que abrem o navegador. O estilo é conferido com `ruff check .` e `ruff format --check .`.
+
+```
+app.py               abre o Hub no navegador
+config/schemas/      esquemas de colunas (YAML)
+src/hub_dados/
+  schema/            modelo e validação do esquema
+  readers/           CSV, XLSX, XLS e detecção pelo conteúdo
+  core/              ligação de colunas, conversão, unificação, correções, relatório
+  writers/           XLSX, CSV, JSON, SQL
+  web/               Hub: API (FastAPI) e interface em web/static
+  cli.py             linha de comando
+automations/         Playwright: base, modelos de site, exemplos e registro do Hub
+tests/               unit, integration e e2e (compara com o app antigo)
+legacy/web/          app antigo em JavaScript, com testes próprios
+```
+
+Segurança e privacidade: [SECURITY.md](SECURITY.md).

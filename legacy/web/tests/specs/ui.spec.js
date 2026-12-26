@@ -6,13 +6,21 @@
 
   const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
+  /** Espera o app anunciar o fim da leitura: um tempo fixo falha em máquinas lentas. */
+  async function ingestDone() {
+    const reading = () => [...document.querySelectorAll('[aria-live]')].some((el) => el.textContent.startsWith('Lendo '));
+    for (let i = 0; i < 500 && reading(); i++) await tick(10);
+    if (reading()) throw new Error('A leitura dos arquivos não terminou a tempo.');
+    await tick();
+  }
+
   async function upload(id, files) {
     const input = document.getElementById(id);
     const dt = new DataTransfer();
     files.forEach((f) => dt.items.add(f));
     Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await tick(60);
+    await ingestDone();
   }
 
   const csv = (name, text) => new File([text], name, { type: 'text/csv' });
@@ -86,7 +94,7 @@
       expect(root.querySelector('.guide-text')?.textContent).toContain('Comece por aqui');
       const sample = Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Ver com dados de exemplo');
       sample.click();
-      await tick(150);
+      await ingestDone();
       expect(hub.getResult()?.rows.length).toBe(4);
       expect(root.querySelectorAll('.file-list li')).toHaveLength(2);
       expect(root.querySelector('.stage-card.is-current')).not.toBeNull();

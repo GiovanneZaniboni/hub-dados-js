@@ -8,16 +8,49 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -m "not e2e"
+
+  e2e:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[dev,automation]"
+      - run: playwright install --with-deps chromium
+      - run: pytest -m e2e
+
+  legacy-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: legacy/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Sem "npm ci"/"npm install": o projeto não tem dependências.
       - run: node tests/node/run.js
-      # O Chrome já vem instalado nos runners do GitHub.
       - run: node tests/run-browser.js
         env:
           CHROME_PATH: /usr/bin/google-chrome
