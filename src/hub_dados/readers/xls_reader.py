@@ -23,22 +23,37 @@ def _valor(celula: xlrd.sheet.Cell, datemode: int) -> object:
     return celula.value
 
 
-def ler_xls(conteudo: bytes, limites: Limites, opcoes: OpcoesLeitura) -> Tabela:
+def _abrir(conteudo: bytes) -> xlrd.book.Book:
     try:
         with open(os.devnull, "w") as nulo:
             # formatting_info é o que permite saber as linhas ocultas e as mesclagens.
-            livro = xlrd.open_workbook(file_contents=conteudo, formatting_info=True, logfile=nulo)
+            return xlrd.open_workbook(file_contents=conteudo, formatting_info=True, logfile=nulo)
     except Exception as e:  # o xlrd deixa escapar erros variados (struct, assert...) em arquivos corrompidos
         raise LeituraError("O .xls está corrompido, protegido por senha ou não contém uma planilha.") from e
 
+
+def _maior(abas: list[xlrd.sheet.Sheet]) -> xlrd.sheet.Sheet:
+    if not abas:
+        raise LeituraError("O .xls não contém planilhas.")
+    return max(abas, key=lambda a: a.nrows * a.ncols)
+
+
+def abas_xls(conteudo: bytes) -> tuple[list[str], str]:
+    """Nomes das abas, na ordem do arquivo, e a que seria usada por padrão (a maior)."""
+    abas = _abrir(conteudo).sheets()
+    return [a.name for a in abas], _maior(abas).name
+
+
+def ler_xls(conteudo: bytes, limites: Limites, opcoes: OpcoesLeitura) -> Tabela:
+    livro = _abrir(conteudo)
     abas = livro.sheets()
     if opcoes.aba is not None:
         aba = next((a for a in abas if a.name == opcoes.aba), None)
         if aba is None:
-            raise LeituraError(f'A aba "{opcoes.aba}", indicada no esquema, não existe no arquivo.')
+            raise LeituraError(f'A aba "{opcoes.aba}" não existe no arquivo.')
     else:
-        aba = max(abas, key=lambda a: a.nrows * a.ncols, default=None)
-    if aba is None or aba.nrows == 0:
+        aba = _maior(abas)
+    if aba.nrows == 0:
         raise LeituraError("A planilha está vazia.")
     if aba.ncols > limites.max_colunas:
         raise LimiteError(f"O arquivo excede o limite de {limites.max_colunas} colunas.")

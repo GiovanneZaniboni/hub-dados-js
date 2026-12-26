@@ -1,6 +1,7 @@
-"""Linha de comando: unificar, inspecionar, validar-esquema e gerar-esquema."""
+"""Linha de comando: web, unificar, inspecionar, validar-esquema e gerar-esquema."""
 
 import argparse
+import importlib
 import json
 import logging
 import sys
@@ -136,6 +137,20 @@ def _cmd_gerar(args: argparse.Namespace) -> int:
     return OK
 
 
+def _cmd_web(args: argparse.Namespace) -> int:
+    # Import tardio: os outros comandos não precisam carregar o servidor.
+    from .web import criar_app
+    from .web.servidor import servir
+
+    raiz = Path.cwd()
+    automacoes = []
+    if (raiz / "automations" / "registro.py").is_file():
+        sys.path.insert(0, str(raiz))
+        automacoes = importlib.import_module("automations.registro").AUTOMACOES
+    servir(criar_app(automacoes, raiz), args.porta, not args.sem_navegador)
+    return OK
+
+
 def criar_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hub-dados", description="Unifica planilhas com colunas padronizadas.")
     parser.add_argument("--detalhado", action="store_true", help="mostra logs de depuração")
@@ -168,6 +183,10 @@ def criar_parser() -> argparse.ArgumentParser:
 
     p = comando("gerar-esquema", _cmd_gerar, "Cria um rascunho de esquema com os cabeçalhos das planilhas.")
     p.add_argument("-s", "--saida", type=Path, required=True, help="ex.: config/schemas/vendas.yaml")
+
+    p = comando("web", _cmd_web, "Abre o Hub no navegador.", entradas=False)
+    p.add_argument("--porta", type=int, default=8000)
+    p.add_argument("--sem-navegador", action="store_true", help="não abre o navegador sozinho")
     return parser
 
 

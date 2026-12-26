@@ -6,8 +6,8 @@ from ..errors import LeituraError, LimiteError
 from ..limits import LIMITES, Limites
 from .csv_reader import ler_csv
 from .table import OpcoesLeitura, Tabela
-from .xls_reader import ler_xls
-from .xlsx_reader import ler_xlsx
+from .xls_reader import abas_xls, ler_xls
+from .xlsx_reader import abas_xlsx, ler_xlsx
 
 EXTENSOES_EXCEL = frozenset({".xlsx", ".xlsm", ".xls"})
 EXTENSOES_TEXTO = frozenset({".csv", ".tsv", ".txt"})
@@ -20,9 +20,8 @@ def _binario(conteudo: bytes) -> bool:
     return b"\x00" in conteudo or conteudo.startswith((b"PK", b"%PDF", b"MZ", b"\x7fELF"))
 
 
-def ler_arquivo(caminho: str | Path, opcoes: OpcoesLeitura | None = None, limites: Limites = LIMITES) -> Tabela:
-    caminho = Path(caminho)
-    opcoes = opcoes or OpcoesLeitura()
+def _carregar(caminho: Path, limites: Limites) -> tuple[str, bytes]:
+    """Valida extensão e tamanho; devolve (extensão, conteúdo)."""
     ext = caminho.suffix.lower()
     if ext == ".xlsb":
         raise LeituraError("O formato .xlsb não é suportado. Abra no Excel e salve como .xlsx.")
@@ -32,9 +31,24 @@ def ler_arquivo(caminho: str | Path, opcoes: OpcoesLeitura | None = None, limite
         # O tamanho é verificado antes de carregar o conteúdo.
         if caminho.stat().st_size > limites.max_bytes_arquivo:
             raise LimiteError(f"O arquivo excede o limite de {limites.max_bytes_arquivo // 1024 // 1024} MB.")
-        conteudo = caminho.read_bytes()
+        return ext, caminho.read_bytes()
     except OSError as e:
         raise LeituraError(f"Não foi possível abrir o arquivo: {e.strerror or e}.") from e
+
+
+def listar_abas(caminho: str | Path, limites: Limites = LIMITES) -> tuple[list[str], str | None]:
+    """Abas de um Excel e a usada por padrão. Arquivos de texto não têm abas: ([], None)."""
+    ext, conteudo = _carregar(Path(caminho), limites)
+    if ext in EXTENSOES_EXCEL and conteudo.startswith(b"PK"):
+        return abas_xlsx(conteudo, limites)
+    if ext in EXTENSOES_EXCEL and conteudo.startswith(_OLE):
+        return abas_xls(conteudo)
+    return [], None
+
+
+def ler_arquivo(caminho: str | Path, opcoes: OpcoesLeitura | None = None, limites: Limites = LIMITES) -> Tabela:
+    opcoes = opcoes or OpcoesLeitura()
+    ext, conteudo = _carregar(Path(caminho), limites)
 
     if ext in EXTENSOES_TEXTO:
         if _binario(conteudo):

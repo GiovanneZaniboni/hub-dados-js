@@ -6,7 +6,7 @@ Vale para a versão Python. O app antigo tem o próprio modelo em [legacy/web/SE
 
 | Risco | Proteção |
 | --- | --- |
-| Vazamento de dados | O pacote `hub_dados` não acessa a rede. Só as automações em `automations/` abrem sites, e apenas os que você programar |
+| Vazamento de dados | O pacote `hub_dados` não acessa a internet; o Hub só aceita conexões do próprio computador. Só as automações em `automations/` abrem sites, e apenas os que você programar |
 | Dados em logs | Logs e relatório trazem nomes de arquivos e colunas, linhas e contagens, nunca valores de células |
 | Dados no Git | O conteúdo de `data/` e o `.env` são ignorados |
 | Injeção de fórmula | CSV recebe `'` antes de `= + - @`; no `.xlsx`, texto nunca vira fórmula |
@@ -15,6 +15,10 @@ Vale para a versão Python. O app antigo tem o próprio modelo em [legacy/web/SE
 | Macros | Nunca são lidas nem executadas |
 | Arquivo enorme | Limites de tamanho, linhas, colunas e área |
 | Saída pela metade | Gravação em arquivo temporário, trocado só no final; nada é sobrescrito sem `--sobrescrever` |
+| Outro site aberto no navegador tentando usar o Hub | Endereço de host conferido, cabeçalho próprio exigido em toda alteração e nenhum CORS liberado |
+| HTML ou script em planilha exibida no Hub | Tudo entra como texto; CSP estrita com Trusted Types |
+| Arquivos enviados ao Hub | Pasta temporária com nomes gerados, apagada ao limpar ou encerrar. Se o processo for morto à força, apague as pastas `hub-*` do diretório temporário do sistema |
+| Execução de comandos pelo Hub | Só as automações de `automations/registro.py`, uma por vez, com tempo máximo |
 | Esquema YAML malicioso | Carregado com `SafeLoader` e validado |
 
 Para relatar uma vulnerabilidade, fale em particular com o responsável pelo repositório.

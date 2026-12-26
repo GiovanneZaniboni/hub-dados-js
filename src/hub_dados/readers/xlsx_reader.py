@@ -169,15 +169,26 @@ def _metadados(pacote: zipfile.ZipFile, caminho: str, limites: Limites) -> _Meta
     return meta
 
 
+def abas_xlsx(conteudo: bytes, limites: Limites) -> tuple[list[str], str]:
+    """Nomes das abas, na ordem do arquivo, e a que seria usada por padrão (a maior)."""
+    with _abrir_zip(conteudo, limites) as pacote:
+        abas = _abas(pacote)
+        return list(abas), _maior(pacote, abas)
+
+
+def _maior(pacote: zipfile.ZipFile, abas: dict[str, str]) -> str:
+    return max(abas, key=lambda n: pacote.getinfo(abas[n]).file_size)
+
+
 def ler_xlsx(conteudo: bytes, limites: Limites, opcoes: OpcoesLeitura) -> Tabela:
     with _abrir_zip(conteudo, limites) as pacote:
         abas = _abas(pacote)
         if opcoes.aba is not None:
             if opcoes.aba not in abas:
-                raise LeituraError(f'A aba "{opcoes.aba}", indicada no esquema, não existe no arquivo.')
+                raise LeituraError(f'A aba "{opcoes.aba}" não existe no arquivo.')
             aba = opcoes.aba
         else:
-            aba = max(abas, key=lambda n: pacote.getinfo(abas[n]).file_size)
+            aba = _maior(pacote, abas)
         # O calamine também abre estes arquivos; percorrê-los antes valida tamanho real, CRC e ausência de DTD.
         for parte in ("xl/sharedStrings.xml", "xl/styles.xml"):
             if parte in pacote.namelist():

@@ -19,6 +19,26 @@ from .standardize import padronizar
 log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class Entrada:
+    """Um arquivo, ou uma aba específica dele. `nome` é o nome mostrado e usado para achar a fonte no esquema."""
+
+    caminho: Path
+    nome: str
+    aba: str | None = None
+
+    @property
+    def rotulo(self) -> str:
+        return f"{self.nome} ({self.aba})" if self.aba else self.nome
+
+    def opcoes(self, esquema: Esquema) -> OpcoesLeitura:
+        fonte = esquema.fonte_para(self.nome)
+        if self.aba is None or self.aba == fonte.aba:
+            return OpcoesLeitura(fonte.aba, fonte.linha_cabecalho)
+        # A linha de cabeçalho do esquema vale para a aba que ele cita, não para outra escolhida à mão.
+        return OpcoesLeitura(self.aba, None if fonte.aba else fonte.linha_cabecalho)
+
+
 @dataclass
 class Resultado:
     """`dados` só tem textos canônicos; `tipos` diz como cada coluna do esquema deve ser interpretada."""
@@ -28,9 +48,9 @@ class Resultado:
     relatorio: Relatorio
 
 
-def unificar(arquivos: Sequence[str | Path], esquema: Esquema, limites: Limites = LIMITES) -> Resultado:
+def unificar(arquivos: Sequence[str | Path | Entrada], esquema: Esquema, limites: Limites = LIMITES) -> Resultado:
     """
-    Unifica os arquivos. Um arquivo com problema não interrompe os demais: fica em
+    Unifica os arquivos (ou abas, com `Entrada`). Um arquivo com problema não interrompe os demais: fica em
     `relatorio.rejeitados`, e quem chama decide se aceita um resultado parcial.
     """
     if not arquivos:
@@ -41,21 +61,21 @@ def unificar(arquivos: Sequence[str | Path], esquema: Esquema, limites: Limites 
     relatorio = Relatorio(esquema=esquema.nome)
     tabelas: list[tuple[str, pd.DataFrame]] = []
     total = 0
-    for caminho in map(Path, arquivos):
-        rel = RelatorioArquivo(arquivo=caminho.name)
+    for item in arquivos:
+        entrada = item if isinstance(item, Entrada) else Entrada(Path(item), Path(item).name)
+        rel = RelatorioArquivo(arquivo=entrada.rotulo, aba=entrada.aba)
         relatorio.arquivos.append(rel)
         try:
-            fonte = esquema.fonte_para(caminho.name)
-            opcoes = OpcoesLeitura(aba=fonte.aba, linha_cabecalho=fonte.linha_cabecalho)
-            df = padronizar(ler_arquivo(caminho, opcoes, limites), esquema, fonte, rel)
+            tabela = ler_arquivo(entrada.caminho, entrada.opcoes(esquema), limites)
+            df = padronizar(tabela, esquema, esquema.fonte_para(entrada.nome), rel)
         except HubError as e:
             rel.erro = str(e)
-            log.error("%s: rejeitado. %s", caminho.name, e)
+            log.error("%s: rejeitado. %s", entrada.rotulo, e)
             continue
         total += len(df)
         if total > limites.max_linhas_total:
             raise LimiteError(f"O total de linhas excede o limite de {limites.max_linhas_total}.")
-        tabelas.append((caminho.name, df))
+        tabelas.append((entrada.rotulo, df))
         _registrar(rel)
 
     dados, origem = juntar(tabelas, esquema)

@@ -44,30 +44,46 @@ def localizar_esquema(nome_ou_caminho: str) -> Path:
     raise EsquemaError(f'Esquema "{nome_ou_caminho}" não encontrado (nem em {PASTA_ESQUEMAS}/).')
 
 
-def carregar_esquema(caminho: str | Path) -> Esquema:
-    from ..core.convert import Conversor  # import tardio: convert depende de schema.models
+def listar_esquemas(pasta: Path = PASTA_ESQUEMAS) -> dict[str, Path]:
+    """Nome (sem extensão) -> caminho dos esquemas da pasta."""
+    if not pasta.is_dir():
+        return {}
+    return {p.stem: p for p in sorted(pasta.iterdir()) if p.suffix in (".yaml", ".yml") and p.is_file()}
 
+
+def carregar_esquema(caminho: str | Path) -> Esquema:
     caminho = Path(caminho)
     try:
-        dados = yaml.load(caminho.read_text(encoding="utf-8-sig"), Loader=_LeitorYaml)
+        texto = caminho.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
         raise EsquemaError(f"Não foi possível ler o esquema {caminho}: {e}") from e
+    return interpretar_esquema(texto, str(caminho))
+
+
+def interpretar_esquema(texto: str, origem: str) -> Esquema:
+    try:
+        dados = yaml.load(texto, Loader=_LeitorYaml)
     except yaml.YAMLError as e:
-        raise EsquemaError(f"YAML inválido em {caminho}: {e}") from e
+        raise EsquemaError(f"YAML inválido em {origem}: {e}") from e
     if not isinstance(dados, dict):
-        raise EsquemaError(f"O esquema {caminho} está vazio ou não é um mapa de opções.")
+        raise EsquemaError(f"O esquema {origem} está vazio ou não é um mapa de opções.")
+    return validar_esquema(dados, origem)
+
+
+def validar_esquema(dados: dict, origem: str) -> Esquema:
+    from ..core.convert import Conversor  # import tardio: convert depende de schema.models
 
     try:
         esquema = Esquema.model_validate(dados)
     except ValidationError as e:
         linhas = [f"  - {' > '.join(map(str, x['loc'])) or 'esquema'}: {x['msg']}" for x in e.errors()]
-        raise EsquemaError(f"Esquema inválido em {caminho}:\n" + "\n".join(linhas)) from e
+        raise EsquemaError(f"Esquema inválido em {origem}:\n" + "\n".join(linhas)) from e
 
     for coluna in esquema.colunas:
         if coluna.padrao and coluna.tipo is not Tipo.TEXTO:
             _, problema = Conversor(coluna.tipo, "ponto", "dia_mes").converter(coluna.padrao)
             if problema:
                 raise EsquemaError(
-                    f'Esquema inválido em {caminho}: o padrão da coluna "{coluna.nome}" não é {coluna.tipo.value}.'
+                    f'Esquema inválido em {origem}: o padrão da coluna "{coluna.nome}" não é {coluna.tipo.value}.'
                 )
     return esquema

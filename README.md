@@ -20,7 +20,21 @@ Ative o ambiente (Windows: `.venv\Scripts\activate`; Linux/macOS: `source .venv/
 pip install -e .
 ```
 
-## Uso
+## Hub no navegador
+
+```bash
+python app.py
+```
+
+Abre `http://127.0.0.1:8000`, só neste computador. Use `--porta 8080` se a porta estiver ocupada, `--sem-navegador` para não abrir a janela e Ctrl+C para encerrar.
+
+- **Unificar:** arraste as planilhas, marque uma ou mais abas, confira o esquema e as regras e clique em *Unificar*. A tela mostra o resumo, os alertas, a ligação das colunas e uma prévia, com download em Excel, CSV, SQL e o relatório em JSON.
+- **Sinônimos:** *Usar só agora* vale até trocar de esquema ou recarregar a página; *Salvar no esquema* grava no YAML e preserva os comentários. Uma coluna extra pode ser ligada a uma do esquema direto no mapeamento.
+- **Automações:** executa as automações registradas, com status e log. As planilhas coletadas podem ir direto para a unificação.
+
+Os arquivos enviados ficam em uma pasta temporária, apagada em *Limpar tudo* ou ao encerrar o Hub. Ele atende uma pessoa por vez e não tem login: não o exponha na rede.
+
+## Linha de comando
 
 Coloque as planilhas em `data/entrada/` (o conteúdo dessa pasta e de `data/saida/` nunca vai para o Git).
 
@@ -153,6 +167,8 @@ class Portal(Automacao):
 
 Senhas ficam em variáveis de ambiente, nunca no código. `HUB_NAVEGADOR_VISIVEL=1` mostra a janela e `HUB_NAVEGADOR=<caminho>` usa um Chrome ou Edge já instalado.
 
+**Para a automação aparecer no Hub:** dê a ela uma função `main()`, grave as planilhas na pasta da variável `HUB_PASTA_SAIDA` e registre-a em [`registro.py`](automations/registro.py). O modelo é [`coleta_exemplo.py`](automations/coleta_exemplo.py); o que ela escrever com `print` vira o log.
+
 ## Desenvolvimento
 
 ```bash
@@ -166,14 +182,16 @@ pytest
 `pytest -m "not e2e"` pula os testes que abrem o navegador. O estilo é conferido com `ruff check .` e `ruff format --check .`.
 
 ```
+app.py               abre o Hub no navegador
 config/schemas/      esquemas de colunas (YAML)
 src/hub_dados/
   schema/            modelo e validação do esquema
   readers/           CSV, XLSX, XLS e detecção pelo conteúdo
   core/              ligação de colunas, conversão, unificação, correções, relatório
   writers/           XLSX, CSV, JSON, SQL
+  web/               Hub: API (FastAPI) e interface em web/static
   cli.py             linha de comando
-automations/         Playwright: base, modelo de site e exemplo
+automations/         Playwright: base, modelos de site, exemplos e registro do Hub
 tests/               unit, integration e e2e (compara com o app antigo)
 legacy/web/          app antigo em JavaScript, com testes próprios
 ```
